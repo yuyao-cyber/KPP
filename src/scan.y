@@ -95,6 +95,7 @@
 %type <str> TPTID USEID
 %type <str> rate eqntag
 %token FLUX AUTOREDUCE
+%token BATCH
 %token GRAPH
 %token      PLSPC
 %type <str> PLSPC
@@ -187,6 +188,8 @@ section	        : JACOBIAN PARAMETER
 		  { CmdFlux( $2 ); }
                 | AUTOREDUCE PARAMETER
 		  { CmdAutoReduce( $2 ); }
+                | BATCH PARAMETER
+		  { CmdBatch( $2 ); }
                 | UPPERCASEF90 PARAMETER
 		  { CmdUpperCaseF90( $2 ); }
                 | MINVERSION PARAMETER

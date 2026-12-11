@@ -22,6 +22,8 @@ F90_rktlm
 F90_ros
 F90_rosadj
 F90_ros_autoreduce
+F90_ros_autoreduce_batch
+F90_ros_batch
 F90_rosenbrock
 F90_ros_h211b
 F90_ros_passivespc

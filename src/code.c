@@ -63,6 +63,12 @@ void Message( char *fmt, ...  );
 
 NODE * substList;
 int substENABLED = 1;
+/* Set (by GenerateBatch in gen.c) while the #BATCH copies of the solver
+   are written: F90 subroutine headers get '!$acc routine seq' and the
+   KPP_ACC_ROUTINE placeholder in templates becomes that directive.
+   Outside of GenerateBatch the placeholder line is deleted, so the
+   standard output is unchanged. */
+int batchCodegen = 0;
 int crtop = NONE;
 char *outBuf;
 char *outBuffer;
@@ -271,8 +277,10 @@ void IncludeCode( char* fmt, ... )
 
 Va_list args;
 char buf[MAX_PATH];
-char cmd[500];
-char tmp[500];
+/* The sed command holds ~12 substitutions plus the template path (up to
+   MAX_PATH); size the buffers so a long install path cannot overflow. */
+char cmd[MAX_PATH+1000];
+char tmp[MAX_PATH+1000];
 static char tmpfile[] = "kppfile.tmp";
 FILE * fp;
 int isMakefile;
@@ -356,6 +364,14 @@ char *FUNCALL[] = { "FUN_SPLIT( Y, FIX, RCONST, Ydot, P, D )", /* index 0 = spli
   strncat( cmd, tmp, strlen(tmp)+1 );
 
   sprintf( tmp, " -e 's/KPP_NHESS/%d/g'", Hess_NZ );
+  strncat( cmd, tmp, strlen(tmp)+1 );
+
+  // KPP_ACC_ROUTINE marks where an OpenACC 'routine seq' directive goes in
+  // the batched (#BATCH ON) copy of a template; it is deleted otherwise.
+  if ( batchCodegen )
+    sprintf( tmp, " -e 's/^KPP_ACC_ROUTINE.*/  !$acc routine seq/'" );
+  else
+    sprintf( tmp, " -e '/^KPP_ACC_ROUTINE/d'" );
   strncat( cmd, tmp, strlen(tmp)+1 );
 
   // either CALL FUN or CALL FUN_SPLIT, depending on useAggregate:

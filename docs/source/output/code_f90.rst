@@ -908,6 +908,79 @@ The subroutines :code:`InitSaveData`, :code:`SaveData`, and
 species that were selected with :command:`#LOOKAT` to the file
 :file:`ROOT.dat` (cf. :ref:`lookat-and-monitor`).
 
+.. _batch-files:
+
+=====================================================================================
+ROOT_BatchFunction, ROOT_BatchJacobian, ROOT_BatchLinearAlgebra, ROOT_BatchIntegrator
+=====================================================================================
+
+These four files are generated only with :ref:`#BATCH ON <batch-cmd>`.
+They contain a copy of the solver that integrates one independent cell
+per call, with the cell's concentrations, fixed species and rate
+constants passed as arguments instead of the :code:`THREADPRIVATE`
+variables of :ref:`Global`.  The loop over cells can therefore be run in
+parallel, with OpenMP on the CPU or OpenACC on a GPU:
+
+.. code-block:: fortran
+
+   USE ROOT_BatchIntegrator, ONLY : BatchIntegrator_Init, IntegrateCell
+
+   CALL Initialize()               ! as usual
+   CALL BatchIntegrator_Init()     ! copies the passive-species list
+
+   ! ... fill Y(NVAR,nCell), FIX(NFIX,nCell), RCONST(NREACT,nCell) ...
+
+   !$acc parallel loop gang vector copy(Y) copyin(FIX, RCONST, ATOL, RTOL) &
+   !$acc   copyin(ICNTRL, RCNTRL) copyout(ISTATUS, RSTATUS, IERR)
+   DO n = 1, nCell
+      CALL IntegrateCell( Y(:,n), FIX(:,n), RCONST(:,n), T, T+DT,      &
+                          ATOL, RTOL, ICNTRL, RCNTRL,                  &
+                          ISTATUS(:,n), RSTATUS(:,n), IERR(n) )
+   ENDDO
+
+.. list-table:: Public routines of :file:`ROOT_BatchIntegrator`
+   :header-rows: 1
+   :align: center
+
+   * - Routine
+     - Description
+   * - :code:`IntegrateCell`
+     - Integrates one cell from :code:`Tstart` to :code:`Tend`, with
+       workspace in local (automatic) arrays.  :code:`ICNTRL`,
+       :code:`RCNTRL`, :code:`ISTATUS`, :code:`RSTATUS` and
+       :code:`IERR` have the same meaning as for the standard
+       :ref:`Rosenbrock integrator <rosenbrock-methods>`; all
+       Rosenbrock methods (:code:`ICNTRL(3)`) are available.
+   * - :code:`IntegrateCell_WS`
+     - Same, with the workspace passed in by the caller (arrays of
+       sizes :code:`BATCH_NWK`, :code:`BATCH_NWJ` and
+       :code:`BATCH_NWV` per cell), for devices with a small stack.
+   * - :code:`BatchIntegrator_Init`
+     - Copies :code:`NonPassiveSpc_Count` and
+       :code:`NonPassiveSpc_Indices` from :ref:`Global` (and, with
+       OpenACC, to the device), so that the error norm skips passive
+       species as the standard integrator does.  Call once after
+       :code:`Initialize`.
+
+The rate constants and fixed species are held constant over
+:code:`[Tstart, Tend]`: the batched integrator does not call
+:code:`Update_SUN`, :code:`Update_RCONST` or :code:`Update_PHOTO`
+(:code:`ICNTRL(15)` is ignored).  With the same compiler and flags, the
+result is bit-for-bit identical to calling the standard
+:code:`INTEGRATE` with :code:`ICNTRL(15) = -1`.  On a GPU, results
+differ from the CPU at the level of floating-point rounding (e.g.
+because of fused multiply-add instructions).
+
+.. note::
+
+   The OpenACC version has been tested with :program:`nvfortran`.
+   :program:`gfortran` (as of version 11) does not accept the
+   :code:`PARAMETER` arrays of :ref:`JacobianSP <Jacobian-and-JacobianSP>`
+   inside OpenACC routines, so :program:`gfortran -fopenacc` cannot
+   compile the batched linear algebra.  Without :code:`-fopenacc`, any
+   Fortran compiler can compile the batched files (the directives are
+   comments), e.g. for use with OpenMP.
+
 .. _Mex-code:
 
 ===================================================

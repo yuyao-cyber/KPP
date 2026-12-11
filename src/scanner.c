@@ -108,6 +108,7 @@ int useLang        = F77_LANG;
 int useStochastic  = 0;
 int doFlux         = 0;
 int doAutoReduce   = 0;
+int useBatch       = 0;         // #BATCH ON: also emit the batched solver
 int useDeclareValues = 0;         // if useValues=1 KPP replaces parameters
                                   // like NVAR etc. by their values in vector
                                   // or matrix declarations
@@ -361,6 +362,23 @@ void CmdAutoReduce( char *cmd )
     return;
   }
   ScanError("'%s': Unknown parameter for #AUTOREDUCE [ON|OFF]", cmd );
+}
+
+/* #BATCH ON also generates a batched, argument-pure copy of the solver
+   (ROOT_BatchFunction, ROOT_BatchJacobian, ROOT_BatchLinearAlgebra,
+   ROOT_BatchIntegrator) that can integrate many independent cells in
+   parallel (OpenMP or OpenACC).  The standard output is unchanged. */
+void CmdBatch( char *cmd )
+{
+  if( EqNoCase( cmd, "OFF" ) ) {
+    useBatch = 0;
+    return;
+  }
+  if( EqNoCase( cmd, "ON" ) ) {
+    useBatch = 1;
+    return;
+  }
+  ScanError("'%s': Unknown parameter for #BATCH [ON|OFF]", cmd );
 }
 
 void CmdUpperCaseF90( char *cmd )

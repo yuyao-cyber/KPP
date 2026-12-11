@@ -56,6 +56,12 @@ ifeq ($(shell test -f KPP_ROOT_JacobianSP.f90 && echo y),y)
   HAS_JAC_SP =1
 endif
 
+# Batched solver (#BATCH ON)
+HAS_BATCH = 0
+ifeq ($(shell test -f KPP_ROOT_BatchIntegrator.f90 && echo y),y)
+  HAS_BATCH = 1
+endif
+
 # Jacobian
 HAS_JAC = 0
 ifeq ($(shell test -f KPP_ROOT_Jacobian.f90 && echo y),y)
@@ -156,6 +162,15 @@ UTLOBJ = KPP_ROOT_Rates.o   KPP_ROOT_Util.o   KPP_ROOT_Monitor.o
 LASRC  = KPP_ROOT_LinearAlgebra.f90
 LAOBJ  = KPP_ROOT_LinearAlgebra.o
 
+BATSRC =
+BATOBJ =
+ifeq ($(HAS_BATCH),1)
+  BATSRC = KPP_ROOT_BatchFunction.f90      KPP_ROOT_BatchJacobian.f90 \
+           KPP_ROOT_BatchLinearAlgebra.f90 KPP_ROOT_BatchIntegrator.f90
+  BATOBJ = KPP_ROOT_BatchFunction.o        KPP_ROOT_BatchJacobian.o   \
+           KPP_ROOT_BatchLinearAlgebra.o   KPP_ROOT_BatchIntegrator.o
+endif
+
 STOCHSRC = KPP_ROOT_Stochastic.f90
 STOCHOBJ = KPP_ROOT_Stochastic.o
 
@@ -169,7 +184,7 @@ MAINOBJ = KPP_ROOT_Main.o          KPP_ROOT_Initialize.o   \
 #       objects needed by your application
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 ALLOBJ = $(GENOBJ) $(FUNOBJ) $(JACOBJ) $(HESOBJ) $(STMOBJ) \
-	 $(UTLOBJ) $(LAOBJ)
+	 $(UTLOBJ) $(LAOBJ) $(BATOBJ)
 
 #############################################################################
 # Makefile targets and rules
@@ -237,6 +252,19 @@ KPP_ROOT_Jacobian.o: KPP_ROOT_Jacobian.f90 $(GENOBJ) $(JACSPOBJ)
 	$(FC) $(FOPT) -c $<
 
 KPP_ROOT_LinearAlgebra.o: KPP_ROOT_LinearAlgebra.f90 $(GENOBJ) $(JACSPOBJ)
+	$(FC) $(FOPT) -c $<
+
+KPP_ROOT_BatchFunction.o: KPP_ROOT_BatchFunction.f90 $(GENOBJ)
+	$(FC) $(FOPT) -c $<
+
+KPP_ROOT_BatchJacobian.o: KPP_ROOT_BatchJacobian.f90 $(GENOBJ) $(JACSPOBJ)
+	$(FC) $(FOPT) -c $<
+
+KPP_ROOT_BatchLinearAlgebra.o: KPP_ROOT_BatchLinearAlgebra.f90 $(GENOBJ) $(JACSPOBJ)
+	$(FC) $(FOPT) -c $<
+
+KPP_ROOT_BatchIntegrator.o: KPP_ROOT_BatchIntegrator.f90 $(GENOBJ) $(JACSPOBJ) \
+	KPP_ROOT_BatchFunction.o KPP_ROOT_BatchJacobian.o KPP_ROOT_BatchLinearAlgebra.o
 	$(FC) $(FOPT) -c $<
 
 KPP_ROOT_Rates.o: KPP_ROOT_Rates.f90 $(GENOBJ)

@@ -113,7 +113,7 @@
    ;; as a prefix of an unknown longer token.
    (cons (concat
           "\\("
-          "#ATOMS\\|#AUTOREDUCE"
+          "#ATOMS\\|#AUTOREDUCE\\|#BATCH"
           "\\|#CHECKALL\\|#CHECK" ; CHECKALL before CHECK
           "\\|#DEFFIX\\|#DEFVAR\\|#DOUBLE\\|#DRIVER\\|#DUMMYINDEX"
           "\\|#ENDINLINE\\|#EQNTAGS\\|#EQUATIONS"

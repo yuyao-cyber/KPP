@@ -119,6 +119,16 @@ List of continuous integration tests
      - saprc99
      - rosenbrock_autoreduce
      - :ref:`Rosenbrock integrator w/ auto-reduction <rosenbrock-autoreduce>`
+   * - :code:`F90_ros_autoreduce_batch`
+     - Fortran90
+     - saprc99
+     - rosenbrock_autoreduce
+     - :ref:`Batched solver (#BATCH ON) <batch-cmd>` with :command:`#AUTOREDUCE ON` and :command:`#UPPERCASEF90 ON`
+   * - :code:`F90_ros_batch`
+     - Fortran90
+     - small_strato + passive species
+     - rosenbrock
+     - :ref:`Batched solver (#BATCH ON) <batch-cmd>`, checked bit for bit against the standard integrator
    * - :code:`F90_rosenbrock`
      - Fortran90
      - saprc99

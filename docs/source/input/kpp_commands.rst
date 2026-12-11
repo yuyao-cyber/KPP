@@ -20,52 +20,52 @@ are given in the following subsections.
      - default value
    * - :command:`#AUTOREDUCE`
      - :code:`OFF`
-     - :command:`#CHECKALL`
+     - :command:`#BATCH`
+     - :code:`OFF`
+   * - :command:`#CHECKALL`
      -
-   * - :command:`#DECLARE`
+     - :command:`#DECLARE`
      - :code:`SYMBOL`
-     - :command:`#DOUBLE`
+   * - :command:`#DOUBLE`
      - :code:`ON`
-   * - :command:`#DRIVER`
+     - :command:`#DRIVER`
      - :code:`none`
-     - :command:`#DUMMYINDEX`
+   * - :command:`#DUMMYINDEX`
      - :code:`OFF`
-   * - :command:`#EQNTAGS`
+     - :command:`#EQNTAGS`
      - :code:`OFF`
-     - :command:`#FUNCTION`
+   * - :command:`#FUNCTION`
      - :code:`AGGREGATE`
-   * - :command:`#GRAPH`
+     - :command:`#GRAPH`
      - :code:`OFF`
-     - :command:`#HESSIAN`
+   * - :command:`#HESSIAN`
      - :code:`ON`
-   * - :command:`#INCLUDE`
+     - :command:`#INCLUDE`
      -
-     - :command:`#INTEGRATOR`
+   * - :command:`#INTEGRATOR`
      -
-   * - :command:`#INTFILE`
+     - :command:`#INTFILE`
      -
-     - :command:`#JACOBIAN`
+   * - :command:`#JACOBIAN`
      - :code:`SPARSE_LU_ROW`
-   * - :command:`#LANGUAGE`
+     - :command:`#LANGUAGE`
      -
-     - :command:`#LOOKATALL`
+   * - :command:`#LOOKATALL`
      -
-   * - :command:`#MEX`
+     - :command:`#MEX`
      - :code:`ON`
-     - :command:`#MINVERSION`
+   * - :command:`#MINVERSION`
      -
-   * - :command:`#MODEL`
+     - :command:`#MODEL`
      -
-     - :command:`#REORDER`
+   * - :command:`#REORDER`
      - :code:`ON`
-   * - :command:`#STOCHASTIC`
+     - :command:`#STOCHASTIC`
      - :code:`OFF`
-     - :command:`#STOICMAT`
+   * - :command:`#STOICMAT`
      - :code:`ON`
-   * - :command:`#UPPERCASEF90`
+     - :command:`#UPPERCASEF90`
      - :code:`OFF`
-     -
-     -
 
 .. _autoreduce-cmd:
 
@@ -78,6 +78,50 @@ The :command:`#AUTOREDUCE ON` command can be used with
 :ref:`automatic  mechanism reduction <rosenbrock-autoreduce>` as
 described in :cite:t:`Lin_et_al._2022`.  Automatic mechanism reduction
 is disabled by default.
+
+.. _batch-cmd:
+
+======
+#BATCH
+======
+
+The :command:`#BATCH ON` command tells KPP to also generate a *batched*
+copy of the solver, which integrates one independent cell (box) per
+call with all of its state passed as arguments.  Many cells can then be
+integrated at the same time, from an OpenMP loop on the CPU or an
+OpenACC compute region on a GPU (e.g. with :program:`nvfortran -acc`).
+This is useful when a host model (e.g. a chemical transport model)
+solves the same mechanism in many grid cells.  :command:`#BATCH` is
+:code:`OFF` by default.
+
+:command:`#BATCH ON` does not change any of the standard files.  It adds
+four Fortran90 modules (see :ref:`batch-files`):
+
+- :file:`ROOT_BatchFunction` (:code:`Fun`, :code:`Fun_SPLIT`)
+- :file:`ROOT_BatchJacobian` (:code:`Jac_SP`)
+- :file:`ROOT_BatchLinearAlgebra` (:code:`KppDecomp`, :code:`KppSolve`, ...)
+- :file:`ROOT_BatchIntegrator` (:code:`IntegrateCell`,
+  :code:`IntegrateCell_WS`, :code:`BatchIntegrator_Init`)
+
+The first three are produced by the same code as :ref:`Function`,
+:ref:`Jacobian <Jacobian-and-JacobianSP>` and :ref:`LinearAlgebra`, so the arithmetic is the
+same.  They differ only in that (1) the rate array :code:`A` is a local
+variable instead of a :code:`THREADPRIVATE` module variable, (2) the
+auto-reduction masks are not used, and (3) each routine is marked
+:code:`!$acc routine seq`, a comment to compilers without OpenACC.
+:file:`ROOT_BatchIntegrator` implements all methods of the
+:ref:`Rosenbrock integrator <rosenbrock-methods>` (selected by
+:code:`ICNTRL(3)` as usual).  With the same compiler and flags, it
+reproduces the standard :code:`INTEGRATE` bit for bit when the rate
+constants are held fixed during the integration
+(:code:`ICNTRL(15) = -1`); the C-I test :code:`F90_ros_batch` checks
+this for every method.
+
+The batched solver can be generated alongside any :command:`#INTEGRATOR`,
+including :code:`rosenbrock_autoreduce` (the batched integrator itself
+does not auto-reduce).  It requires :command:`#LANGUAGE Fortran90` and
+:command:`#JACOBIAN SPARSE_LU_ROW` (the default), and cannot be
+combined with :command:`#DECLARE VALUE`.
 
 .. _declare-cmd:
 

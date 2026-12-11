@@ -12,6 +12,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [Unreleased]
+### Added
+- Added the `#BATCH [ON|OFF]` command (default `OFF`, Fortran90 only).  `#BATCH ON` also generates `ROOT_BatchFunction`, `ROOT_BatchJacobian`, `ROOT_BatchLinearAlgebra` and `ROOT_BatchIntegrator`: a copy of the solver that integrates one cell per call with all state passed as arguments, for parallel integration of many cells with OpenMP or OpenACC.  The standard output files are unchanged.
+- Added `util/batch_rosenbrock.f90`, the batched Rosenbrock integrator template (all `ICNTRL(3)` methods; bit-for-bit identical to `int/rosenbrock.f90` with the rate constants held fixed)
+- Added function `GenerateBatch` and flag `batchCodegen` in `src/gen.c` and `src/code.c`.  While `batchCodegen` is set, F90 routine headers get `!$acc routine seq`, the rate array `A` is a local variable, and the `KPP_ACC_ROUTINE` template placeholder becomes `!$acc routine seq` (it is deleted otherwise)
+- Added `F90_ros_batch` and `F90_ros_autoreduce_batch` C-I tests and `drv/general_batch.f90` driver, which check the batched integrator against the standard integrator bit for bit for every Rosenbrock method
+- Added documentation for `#BATCH` and the batched solver files to ReadTheDocs
+
+### Changed
+- Updated `util/Makefile_f90` and `util/Makefile_upper_F90` to compile the batched solver files when they are present
+- Increased the size of the `sed` command buffers in `IncludeCode` (`src/code.c`) so that long installation paths cannot overflow them
+
 ## [3.5.0] - 2026-07-09
 ### Added
 - Added function `F90_FunctionBeginNoArgDecl` in `src/code_f90.c` with corresponding function prototypes in `src/code.c` and `src/code.h`

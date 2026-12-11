@@ -697,7 +697,9 @@ int F_VAR, FSPLIT_VAR;
   if ( (useLang==MATLAB_LANG)&&(!z_useAggregate) )
      printf("\nWarning: in the function definition move P_VAR to output vars\n");
 
-  if ( useLang!=F90_LANG ) { /* A is a module variable in F90 */
+  /* A is a (THREADPRIVATE) module variable in F90, except in the batched
+     copy, where it must be local so that concurrent cells do not share it */
+  if ( useLang!=F90_LANG || batchCodegen ) {
     NewLines(1);
     WriteComment("Local variables");
     Declare( A );
@@ -3884,6 +3886,119 @@ default:
 
 
 /*~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~*/
+/* #BATCH ON: batched solver                                                                    */
+/*                                                                                              */
+/* Writes four extra modules next to the standard output (which is left unchanged):             */
+/*   ROOT_BatchFunction       Fun, Fun_SPLIT  (rate scratch array A is a local variable)        */
+/*   ROOT_BatchJacobian       Jac_SP                                                            */
+/*   ROOT_BatchLinearAlgebra  KppDecomp, KppSolve, ...                                          */
+/*   ROOT_BatchIntegrator     argument-pure Rosenbrock integrator (util/batch_rosenbrock.f90)   */
+/* The first three are produced by the same generator routines as the standard modules, so     */
+/* their arithmetic is identical; the differences are that the auto-reduce masks (DO_FUN,       */
+/* DO_JVS, DO_SLV) are not used, no module variables are referenced, and every routine is       */
+/* marked "!$acc routine seq" so that it can be called from an OpenACC compute region          */
+/* (the directive is a comment to compilers without OpenACC).                                   */
+/*                                                                                              */
+/* Together they integrate one grid cell per call with all state passed as arguments, so       */
+/* many cells can be integrated concurrently from an OpenMP or OpenACC loop.                    */
+/*~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~*/
+void CheckBatchOptions()
+{
+  if ( !useBatch ) return;
+  if ( useLang != F90_LANG )
+    FatalError(1, "#BATCH ON is only implemented for #LANGUAGE Fortran90");
+  if ( useJacobian != JAC_LU_ROW )
+    FatalError(1, "#BATCH ON requires #JACOBIAN SPARSE_LU_ROW");
+  if ( useDeclareValues )
+    FatalError(1, "#BATCH ON cannot be combined with #DECLARE VALUE");
+}
+
+void GenerateBatch()
+{
+char buf[200];
+static FILE *batchFunFile = 0, *batchJacFile = 0;
+static FILE *batchLinFile = 0, *batchIntFile = 0;
+FILE *saveFun, *saveJac, *saveLin;
+int saveAutoReduce;
+
+  if ( !useBatch ) return;
+
+  printf("\nKPP is generating the batched solver:");
+  printf("\n    - %s_BatchFunction",       rootFileName);
+  printf("\n    - %s_BatchJacobian",       rootFileName);
+  printf("\n    - %s_BatchLinearAlgebra",  rootFileName);
+  printf("\n    - %s_BatchIntegrator",     rootFileName);
+
+  /* Point the standard generators at the batch files */
+  saveFun = functionFile;
+  saveJac = jacobianFile;
+  saveLin = linalgFile;
+  saveAutoReduce = doAutoReduce;
+  doAutoReduce   = 0;   /* no DO_FUN/DO_JVS/DO_SLV masks in the batch copy */
+  batchCodegen   = 1;
+
+  /* ROOT_BatchFunction */
+  sprintf( buf, "_BatchFunction.%s", f90Suffix );
+  OpenFile( &batchFunFile, rootFileName, buf,
+            "Batched ODE Function (#BATCH ON)" );
+  F90_Inline("MODULE %s_BatchFunction\n", rootFileName );
+  F90_Inline("  USE %s_Parameters", rootFileName );
+  F90_Inline("  IMPLICIT NONE\n" );
+  F90_Inline("CONTAINS\n\n");
+  functionFile = batchFunFile;
+  GenerateFun(1);                    /* SUBROUTINE Fun       */
+  GenerateFun(0);                    /* SUBROUTINE Fun_SPLIT */
+  UseFile( batchFunFile );
+  F90_Inline("\nEND MODULE %s_BatchFunction\n", rootFileName );
+
+  /* ROOT_BatchJacobian */
+  sprintf( buf, "_BatchJacobian.%s", f90Suffix );
+  OpenFile( &batchJacFile, rootFileName, buf,
+            "Batched ODE Jacobian (#BATCH ON)" );
+  F90_Inline("MODULE %s_BatchJacobian\n", rootFileName );
+  F90_Inline("  USE %s_Parameters", rootFileName );
+  F90_Inline("  USE %s_JacobianSP\n", rootFileName );
+  F90_Inline("  IMPLICIT NONE" );
+  F90_Inline("\nCONTAINS\n\n");
+  jacobianFile = batchJacFile;
+  GenerateJac();                     /* SUBROUTINE Jac_SP */
+  UseFile( batchJacFile );
+  F90_Inline("\nEND MODULE %s_BatchJacobian\n", rootFileName );
+
+  /* ROOT_BatchLinearAlgebra */
+  sprintf( buf, "_BatchLinearAlgebra.%s", f90Suffix );
+  OpenFile( &batchLinFile, rootFileName, buf,
+            "Batched Linear Algebra Routines (#BATCH ON)" );
+  F90_Inline("MODULE %s_BatchLinearAlgebra\n", rootFileName );
+  F90_Inline("  USE %s_Parameters", rootFileName );
+  F90_Inline("  USE %s_JacobianSP\n", rootFileName );
+  F90_Inline("  IMPLICIT NONE" );
+  F90_Inline("\nCONTAINS\n\n");
+  linalgFile = batchLinFile;
+  GenerateSparseUtil();              /* KppDecomp, ...    */
+  GenerateSolve();                   /* SUBROUTINE KppSolve */
+  UseFile( batchLinFile );
+  F90_Inline("\nEND MODULE %s_BatchLinearAlgebra\n", rootFileName );
+
+  /* ROOT_BatchIntegrator (template; contains its own MODULE statement) */
+  sprintf( buf, "_BatchIntegrator.%s", f90Suffix );
+  OpenFile( &batchIntFile, rootFileName, buf,
+            "Batched Rosenbrock Integrator (#BATCH ON)" );
+  IncludeCode( "%s/util/batch_rosenbrock", Home );
+
+  /* Restore */
+  fclose( batchFunFile );  batchFunFile = 0;
+  fclose( batchJacFile );  batchJacFile = 0;
+  fclose( batchLinFile );  batchLinFile = 0;
+  fclose( batchIntFile );  batchIntFile = 0;
+  functionFile = saveFun;
+  jacobianFile = saveJac;
+  linalgFile   = saveLin;
+  doAutoReduce = saveAutoReduce;
+  batchCodegen = 0;
+}
+
+/*~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~*/
 void Generate( char* rootFileName )
 {
 int i;
@@ -3893,6 +4008,8 @@ int n;
   FixStartNr = VarNr;
 
   real = useDouble ? DOUBLE : REAL;
+
+  CheckBatchOptions();
 
   n = MAX_OUTBUF;
   for( i = 1; i < INLINE_OPT; i++ )
@@ -4037,6 +4154,8 @@ int n;
 
   if( strcmp( driver, "none" ) != 0 )
     GenerateDriver();
+
+  GenerateBatch();
 
   if ( (useLang == F77_LANG)||(useLang == F90_LANG)||(useLang == C_LANG) )
       GenerateMakefile();

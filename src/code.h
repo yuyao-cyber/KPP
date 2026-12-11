@@ -212,6 +212,8 @@ extern void (*FunctionBegin)( int f, ... );
 extern void (*FunctionBeginNoArgDecl)( int f, ... );
 extern void (*FunctionEnd)( int f );
 
+extern int batchCodegen;   /* set while GenerateBatch runs (gen.c) */
+
 void WriteDelim();
 
 #endif

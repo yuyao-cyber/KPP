@@ -1,0 +1,7 @@
+#MODEL      saprc99                { SAPRC-99 mechanism                      }
+#INTEGRATOR rosenbrock_autoreduce  { Rosenbrock integrator w/ auto-reduction }
+#AUTOREDUCE on                     { The batched copy omits the AR masks     }
+#UPPERCASEF90 on                   { Write .F90 files                        }
+#LANGUAGE   Fortran90              { Use F90 language                        }
+#DRIVER     general_batch          { Compares batched vs standard integrator }
+#BATCH      ON                     { Also generate the batched solver        }

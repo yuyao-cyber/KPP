@@ -27,6 +27,7 @@ Following is the BNF-like specification of the KPP language:
  command ::=                #CHECKALL                                             |
                             #DECLARE [ SYMBOL | VALUE ]                           |
                             #DOUBLE [ ON | OFF ]                                  |
+                            #BATCH [ ON | OFF ]                                   |
                             #DRIVER driver_name                                   |
                             #DUMMYINDEX [ ON | OFF ]                              |
                             #EQNTAGS [ ON | OFF ]                                 |

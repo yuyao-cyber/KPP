@@ -682,6 +682,7 @@ int narg;
     bprintf("%s ", varTable[ v ]->name );
   }
   bprintf(")\n");
+  if ( batchCodegen ) bprintf("  !$acc routine seq\n");
 
   FlushBuf();
 }

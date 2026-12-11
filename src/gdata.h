@@ -196,6 +196,7 @@ extern int useLang;
 extern int useStochastic;
 extern int doFlux;
 extern int doAutoReduce;
+extern int useBatch;
 extern int upperCaseF90;
 extern int useGraph;
 extern char graphType[ MAX_PATH];
